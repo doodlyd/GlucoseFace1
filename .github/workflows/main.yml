@@ -23,11 +23,8 @@ jobs:
 
           if [ -z "$ZIPFILE" ]; then
             echo "ERROR: ZIP file not found"
-            find . -maxdepth 2 -type f
             exit 1
           fi
-
-          echo "Using ZIP: $ZIPFILE"
 
           mkdir -p project
           unzip -o "$ZIPFILE" -d project
@@ -36,19 +33,29 @@ jobs:
 
           if [ -z "$SETTINGS" ]; then
             echo "ERROR: settings.gradle.kts not found"
-            find project -maxdepth 4 -type f
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project directory: $PROJECT_DIR"
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Download WFF validator
+        run: |
+          git clone --depth 1 https://github.com/google/watchface.git /tmp/watchface-validator
+          cd /tmp/watchface-validator
+          ./gradlew :third_party:wff:jar
+          VALIDATOR=$(find . -name "wff-validator*.jar" -o -name "*validator*.jar" | head -1)
+          echo "VALIDATOR=$PWD/${VALIDATOR#./}" >> "$GITHUB_ENV"
+
+      - name: Validate watchface.xml
+        run: |
+          java -jar "$VALIDATOR" 2 "$PROJECT_DIR/watchface/src/main/res/raw/watchface.xml"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -79,8 +86,6 @@ jobs:
 
           cp "$PROJECT_DIR/glucosebridge/build/outputs/apk/debug/glucosebridge-debug.apk" \
              release/GlucoseFace-glucosebridge.apk
-
-          ls -lh release
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
